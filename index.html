@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>오늘 뭐 먹지? | AI 랭킹 추천</title>
+    <link href="https://fonts.googleapis.com/css2?family=Pretendard:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root { --primary: #4f46e5; --gold: #ffd700; --silver: #c0c0c0; --bronze: #cd7f32; --bg: #f8fafc; }
+        body { font-family: 'Pretendard', sans-serif; background: var(--bg); margin: 0; padding: 10px; display: flex; justify-content: center; }
+        .app-container { background: white; width: 100%; max-width: 450px; padding: 1.5rem; border-radius: 30px; box-shadow: 0 20px 50px rgba(0,0,0,0.1); text-align: center; position: relative; min-height: 600px; }
+        
+        .weather-info { font-size: 0.85rem; color: var(--primary); font-weight: bold; margin-bottom: 1rem; }
+        h3 { text-align: left; font-size: 0.9rem; margin: 15px 0 8px; color: #475569; }
+        .select-group { display: flex; gap: 6px; margin-bottom: 10px; overflow-x: auto; padding-bottom: 5px; }
+        .option-btn { padding: 8px 12px; border: 1px solid #e2e8f0; border-radius: 10px; background: white; cursor: pointer; font-size: 0.8rem; transition: all 0.2s; white-space: nowrap; }
+        .option-btn.active { background: var(--primary); color: white; border-color: var(--primary); }
+
+        /* SVG 이미지 스타일 */
+        #initial-svg { width: 180px; height: 180px; margin: 20px auto; display: block; animation: float 3s ease-in-out infinite; }
+        @keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
+
+        /* 반투명 카운트다운 오버레이 */
+        #countdown-overlay {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(255, 255, 255, 0.7); backdrop-filter: blur(4px);
+            display: none; flex-direction: column; justify-content: center; align-items: center;
+            z-index: 100; border-radius: 30px;
+        }
+        #countdown-number { font-size: 9rem; font-weight: 900; color: var(--primary); text-shadow: 0 10px 30px rgba(79, 70, 229, 0.4); animation: pulse 1s infinite; }
+        
+        /* 결과 카드 */
+        .results-container { margin: 1.5rem 0; display: none; }
+        .menu-card {
+            background: #fff; border: 1px solid #e2e8f0; padding: 15px; border-radius: 18px;
+            display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;
+            border-left: 6px solid #ddd; animation: slideUp 0.5s ease forwards;
+        }
+        .gold { border-left-color: var(--gold); background: #fffdf0; }
+        .silver { border-left-color: var(--silver); background: #fafafa; }
+        .bronze { border-left-color: var(--bronze); background: #fdfaf8; }
+        .menu-name { font-size: 1.2rem; font-weight: 700; color: #1e293b; }
+        .map-btn { background: #10b981; color: white; border: none; padding: 10px 15px; border-radius: 10px; cursor: pointer; font-weight: bold; }
+
+        .main-btn { width: 100%; padding: 20px; border: none; border-radius: 18px; font-size: 1.2rem; font-weight: bold; cursor: pointer; background: var(--primary); color: white; box-shadow: 0 10px 20px rgba(79, 70, 229, 0.2); }
+        .retry-area { display: none; background: #f1f5f9; padding: 15px; border-radius: 18px; margin-top: 15px; }
+        .retry-btns { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-top: 10px; }
+        .btn-retry { background: white; border: 1px solid #cbd5e1; padding: 10px; border-radius: 10px; font-size: 0.8rem; cursor: pointer; font-weight: bold; }
+
+        @keyframes pulse { 0% { transform: scale(1); } 50% { transform: scale(1.1); } 100% { transform: scale(1); } }
+        @keyframes slideUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+    </style>
+</head>
+<body>
+
+<div class="app-container">
+    <div id="weather-display" class="weather-info">🌤️ 날씨 확인 중...</div>
+
+    <div id="content-body">
+        <div id="setup-section">
+            <h3>나이대</h3>
+            <div class="select-group">
+                <button class="option-btn" onclick="setVal('age', '1020', this)">10-20대</button>
+                <button class="option-btn" onclick="setVal('age', '3040', this)">30-40대</button>
+                <button class="option-btn active" onclick="setVal('age', '5060', this)">50대 이상</button>
+            </div>
+            <h3>기분</h3>
+            <div class="select-group">
+                <button class="option-btn" onclick="setVal('mood', 'happy', this)">신남 😄</button>
+                <button class="option-btn active" onclick="setVal('mood', 'tired', this)">피곤 😴</button>
+                <button class="option-btn" onclick="setVal('mood', 'stressed', this)">스트레스 😡</button>
+            </div>
+            <h3>선호 종류</h3>
+            <div class="select-group">
+                <button class="option-btn active cat" onclick="toggleCat('한식', this)">한식</button>
+                <button class="option-btn cat" onclick="toggleCat('일식', this)">일식</button>
+                <button class="option-btn cat" onclick="toggleCat('중식', this)">중식</button>
+                <button class="option-btn" onclick="toggleAny(this)" id="any-btn" style="color:var(--accent); font-weight:bold;">아무꺼나</button>
+            </div>
+        </div>
+
+        <svg id="initial-svg" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M3 17C3 15.3431 4.34315 14 6 14H18C19.6569 14 21 15.3431 21 17V19C21 19.5523 20.5523 20 20 20H4C3.44772 20 3 19.5523 3 19V17Z" fill="#4F46E5" fill-opacity="0.2"/>
+            <path d="M12 4C8.13401 4 5 7.13401 5 11H19C19 7.13401 15.866 4 12 4Z" stroke="#4F46E5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M2 14H22" stroke="#4F46E5" stroke-width="2" stroke-linecap="round"/>
+            <circle cx="12" cy="8" r="1" fill="#4F46E5"/>
+        </svg>
+
+        <div id="results-area" class="results-container"></div>
+        <button id="main-btn" class="main-btn" onclick="startCountdown()">AI 랭킹 추천 시작</button>
+
+        <div id="retry-section" class="retry-area">
+            <span style="font-size: 0.85rem; font-weight: bold; color: #475569;">원하는 스타일이 따로 있나요?</span>
+            <div class="retry-btns">
+                <button class="btn-retry" onclick="recommend('soup')">🍲 국물류</button>
+                <button class="btn-retry" onclick="recommend('fry')">🔥 볶음/구이</button>
+                <button class="btn-retry" onclick="recommend('light')">🥗 가벼운것</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="countdown-overlay">
+        <div id="countdown-number">5</div>
+        <div style="font-weight: bold; color: var(--primary);">최적의 메뉴 분석 중...</div>
+    </div>
+</div>
+
+<script>
+    let userData = { age: '5060', mood: 'tired', cats: new Set(['한식']), isAny: false };
+    let weatherInfo = "Clear";
+    const API_KEY = '48829f59cdc0ebd826efa6cd01f557f5';
+
+    function setVal(type, val, btn) {
+        btn.parentElement.querySelectorAll('.option-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        userData[type] = val;
+    }
+
+    function toggleCat(cat, btn) {
+        userData.isAny = false; document.getElementById('any-btn').classList.remove('active');
+        if(userData.cats.has(cat)) { userData.cats.delete(cat); btn.classList.remove('active'); }
+        else { userData.cats.add(cat); btn.classList.add('active'); }
+    }
+
+    function toggleAny(btn) {
+        userData.isAny = !userData.isAny; userData.cats.clear();
+        document.querySelectorAll('.cat').forEach(b => b.classList.remove('active'));
+        btn.classList.toggle('active');
+    }
+
+    async function initWeather() {
+        navigator.geolocation.getCurrentPosition(async (pos) => {
+            const res = await fetch(`https://api.openweathermap.org/data/2.5/weather?lat=${pos.coords.latitude}&lon=${pos.coords.longitude}&appid=${API_KEY}&units=metric&lang=kr`);
+            const data = await res.json();
+            weatherInfo = data.weather[0].main;
+            document.getElementById('weather-display').innerText = `📍 ${data.name}: ${data.weather[0].description}, ${Math.round(data.main.temp)}°C`;
+        });
+    }
+
+    function startCountdown() {
+        if(!userData.isAny && userData.cats.size === 0) { alert('카테고리를 선택해주세요!'); return; }
+        
+        const overlay = document.getElementById('countdown-overlay');
+        const num = document.getElementById('countdown-number');
+        overlay.style.display = 'flex';
+        
+        let count = 5;
+        num.innerText = count;
+
+        const timer = setInterval(() => {
+            count--;
+            num.innerText = count;
+            if(count <= 0) {
+                clearInterval(timer);
+                overlay.style.display = 'none';
+                recommend();
+                const img = document.getElementById('initial-svg');
+                if(img) img.remove();
+            }
+        }, 1000);
+    }
+
+    const foodDB = {
+        'soup': ["김치찌개", "갈비탕", "짬뽕", "우동", "국밥", "라멘", "칼국수"],
+        'fry': ["제육볶음", "돈카츠", "탕수육", "스테이크", "불고기", "짜장면", "치킨"],
+        'light': ["초밥", "비빔밥", "샐러드", "샌드위치", "냉면", "소바", "김밥"]
+    };
+
+    function recommend(style = null) {
+        let pool = style ? foodDB[style] : [...foodDB.soup, ...foodDB.fry, ...foodDB.light];
+        let scored = pool.map(m => ({ name: m, score: Math.random() * 20 + (userData.age === '5060' && m === '갈비탕' ? 30 : 0) }));
+        scored.sort((a, b) => b.score - a.score);
+        
+        const top3 = scored.slice(0, 3);
+        const area = document.getElementById('results-area');
+        area.innerHTML = "";
+        area.style.display = 'block';
+
+        const medals = ['🥇', '🥈', '🥉'];
+        const cls = ['gold', 'silver', 'bronze'];
+
+        top3.forEach((m, i) => {
+            const card = document.createElement('div');
+            card.className = `menu-card ${cls[i]}`;
+            card.style.animationDelay = `${i * 0.2}s`;
+            card.innerHTML = `
+                <div style="font-size:1.5rem">${medals[i]}</div>
+                <div class="menu-info" style="margin-left:15px">
+                    <div style="font-size:0.7rem; color:#666">RANK ${i+1}</div>
+                    <div class="menu-name">${m.name}</div>
+                </div>
+                <button class="map-btn" onclick="window.open('https://www.google.com/maps/search/${m.name}+맛집')">지도</button>
+            `;
+            area.appendChild(card);
+        });
+
+        document.getElementById('retry-section').style.display = 'block';
+        document.getElementById('main-btn').innerText = "다시 추천받기";
+    }
+
+    initWeather();
+</script>
+</body>
+</html>
